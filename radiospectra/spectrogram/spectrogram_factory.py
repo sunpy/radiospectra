@@ -28,7 +28,7 @@ from sunpy.util.datatype_factory_base import (
     NoMatchError,
     ValidationFunctionError,
 )
-from sunpy.util.exceptions import SunpyUserWarning, warn_user
+from sunpy.util.exceptions import SunpyUserWarning, warn_deprecated, warn_user
 from sunpy.util.io import is_url, parse_path, possibly_a_path
 from sunpy.util.metadata import MetaDict
 from sunpy.util.util import expand_list
@@ -187,6 +187,15 @@ class SpectrogramFactory(BasicRegistrationFactory):
         Extra keyword arguments are passed through to `sunpy.io.read_file` such
         as `memmap` for FITS files.
         """
+        try:
+            return GenericSpectrogram.read(*args, silence_errors=silence_errors, **kwargs)
+        except NoMatchError:
+            warn_deprecated("Using the legacy SpectrogramFactory.")
+        except ValueError as e:
+            if not str(e).startswith("Did not find any files at "):
+                raise
+            warn_deprecated("Using the legacy SpectrogramFactory.")
+
         data_header_pairs = self._parse_args(*args, silence_errors=silence_errors, **kwargs)
         new_maps = list()
         # Loop over each registered type and check to see if WidgetType
