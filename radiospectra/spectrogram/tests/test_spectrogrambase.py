@@ -2,8 +2,14 @@ from unittest import mock
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pytest
 
 import astropy.units as u
+from astropy.time import Time
+
+from sunpy.net import attrs as a
+
+from radiospectra.spectrogram.spectrogrambase import GenericSpectrogram
 
 
 def test_plot_mixed_frequency_units_on_same_axes(make_spectrogram):
@@ -77,20 +83,16 @@ def test_plotim_mixed_frequency_units_on_same_axes(make_spectrogram):
 
 def test_plot_with_quantity_data(make_spectrogram):
     """Test plotting when data is an astropy Quantity."""
-    rad = make_spectrogram(np.array([10, 20, 30, 40]) * u.kHz)
-    rad.data = rad.data * u.ct
+    rad = make_spectrogram(np.array([10, 20, 30, 40]) * u.kHz, data=np.arange(16).reshape(4, 4) * u.ct)
     rad.plot()
     plt.close("all")
 
 
-def test_plot_with_shape_mismatch(make_spectrogram):
-    """Test plotting branch when data shape doesn't exactly match time/freq arrays."""
+def test_data_shape_mismatch_is_rejected(make_spectrogram):
+    """NDCube rejects replacing data with a different shape."""
     rad = make_spectrogram(np.array([10, 20, 30, 40]) * u.kHz)
-    # times/freqs are length 4, data shape (4, 4) matches.
-    # make data (5, 5) to trigger the `else` branch (data[:-1, :-1])
-    rad.data = np.zeros((5, 5))
-    rad.plot()
-    plt.close("all")
+    with pytest.raises(TypeError, match="same shape"):
+        rad.data = np.zeros((5, 5))
 
 
 def test_plot_instrument_detector_differ(make_spectrogram):
@@ -135,3 +137,32 @@ def test_plotim_uses_time_support_for_datetime_conversion(make_spectrogram):
     np.testing.assert_allclose(x_values, expected_tt)
     np.testing.assert_allclose(y_values, spec.frequencies.value)
     np.testing.assert_allclose(image, spec.data)
+
+
+def test_generic_spectrogram_from_dict():
+    """Test creating a GenericSpectrogram from a raw dict and check properties/types/slicing."""
+    times = Time("2021-01-01T00:00:00") + np.arange(10) * u.s
+    freqs = np.linspace(10, 20, 5) * u.MHz
+    data = np.random.rand(5, 10)
+
+    meta_dict = {
+        "instrument": "TestInstrument",
+        "observatory": "TestObservatory",
+        "detector": "TestDetector",
+        "start_time": times[0],
+        "end_time": times[-1],
+        "wavelength": a.Wavelength(freqs[0], freqs[-1]),
+        "times": times,
+        "freqs": freqs,
+    }
+
+    spec = GenericSpectrogram(data, meta_dict)
+    assert spec.instrument == "TESTINSTRUMENT"
+    assert spec.observatory == "TESTOBSERVATORY"
+    assert spec.detector == "TESTDETECTOR"
+    assert isinstance(spec.start_time, Time)
+    assert spec.start_time == times[0]
+    assert isinstance(spec.end_time, Time)
+    assert spec.end_time == times[-1]
+    sliced = spec[1:3, 2:5]
+    assert sliced.meta["instrument"] == "TestInstrument"
