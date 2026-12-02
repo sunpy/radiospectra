@@ -55,12 +55,12 @@ def _frequency_band_slices(frequencies):
     if lin_med == 0:
         return [slice(None)]
 
-    is_gap = lin_diffs > 5 * lin_med # randomly chose 5
+    is_gap = lin_diffs > 5 * lin_med  # randomly chose 5
     if np.all(freqs > 0):
         log_diffs = np.abs(np.diff(np.log10(freqs)))
         log_med = np.median(log_diffs)
         if log_med > 0:
-            is_gap &= log_diffs > 5 * log_med # randomly chose 5
+            is_gap &= log_diffs > 5 * log_med  # randomly chose 5
 
     gap_indices = np.where(is_gap)[0] + 1
     if gap_indices.size == 0:
