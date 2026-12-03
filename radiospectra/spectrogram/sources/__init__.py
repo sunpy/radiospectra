@@ -23,6 +23,6 @@ __all__ = [
     "EOVSASpectrogram",
     "RSTNSpectrogram",
     "RPWSpectrogram",
-    "ILOFARMode357Spectrogram",
+    "ILOFARMeta",
     "NDASpectrogram",
 ]

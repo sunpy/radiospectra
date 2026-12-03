@@ -17,7 +17,6 @@ from astropy.io import fits
 from astropy.io.fits import Header
 from astropy.time import Time
 
-from sunpy import log
 from sunpy.data import cache
 from sunpy.net import attrs as a
 from sunpy.sun.constants import sfu
@@ -28,14 +27,13 @@ from sunpy.util.datatype_factory_base import (
     NoMatchError,
     ValidationFunctionError,
 )
-from sunpy.util.exceptions import SunpyUserWarning, warn_user
+from sunpy.util.exceptions import SunpyUserWarning, warn_deprecated, warn_user
 from sunpy.util.io import is_url, parse_path, possibly_a_path
 from sunpy.util.metadata import MetaDict
 from sunpy.util.util import expand_list
 
 from radiospectra.exceptions import NoSpectrogramInFileError, SpectraMetaValidationError
 from radiospectra.spectrogram.spectrogrambase import GenericSpectrogram
-from radiospectra.utils import subband_to_freq
 
 SUPPORTED_ARRAY_TYPES = (np.ndarray,)
 try:
@@ -187,6 +185,15 @@ class SpectrogramFactory(BasicRegistrationFactory):
         Extra keyword arguments are passed through to `sunpy.io.read_file` such
         as `memmap` for FITS files.
         """
+        try:
+            return GenericSpectrogram.read(*args, silence_errors=silence_errors, **kwargs)
+        except NoMatchError:
+            warn_deprecated("Using the legacy SpectrogramFactory.")
+        except ValueError as e:
+            if not str(e).startswith("Did not find any files at "):
+                raise
+            warn_deprecated("Using the legacy SpectrogramFactory.")
+
         data_header_pairs = self._parse_args(*args, silence_errors=silence_errors, **kwargs)
         new_maps = list()
         # Loop over each registered type and check to see if WidgetType
@@ -282,47 +289,6 @@ class SpectrogramFactory(BasicRegistrationFactory):
             meta["times"] = meta["start_time"] + times
             meta["end_time"] = meta["start_time"] + times[-1]
             return data, meta
-        elif "bst" in file.name:
-            subbands = (np.arange(54, 454, 2), np.arange(54, 454, 2), np.arange(54, 230, 2))
-            num_subbands = 488
-
-            data = np.fromfile(file)
-            polarisation = file.stem[-1]
-
-            num_times = data.shape[0] / num_subbands
-            if not num_times.is_integer():
-                log.warning("BST file seems incomplete dropping incomplete frequencies")
-                num_times = np.floor(num_times).astype(int)
-                truncate = num_times * num_subbands
-                data = data[:truncate]
-            data = data.reshape(-1, num_subbands).T  # (Freq x Time).T = (Time x Freq)
-            dt = np.arange(num_times) * 1 * u.s
-            start_time = Time.strptime(file.name.split("_bst")[0], "%Y%m%d_%H%M%S")
-            times = start_time + dt
-
-            obs_mode = (3, 5, 7)
-
-            freqs = [subband_to_freq(sb, mode) for sb, mode in zip(subbands, obs_mode)]
-
-            # 1st 200 sbs mode 3, next 200 sbs mode 5, last 88 sbs mode 7
-            spec = {0: data[:200, :], 1: data[200:400, :], 2: data[400:, :]}
-            data_header_pairs = []
-            for i in range(3):
-                meta = {
-                    "instrument": "ILOFAR",
-                    "observatory": "Birr (IE613)",
-                    "start_time": times[0],
-                    "mode": obs_mode[i],
-                    "wavelength": a.Wavelength(freqs[i][0], freqs[i][-1]),
-                    "freqs": freqs[i],
-                    "times": times,
-                    "end_time": times[-1],
-                    "detector": "ILOFAR",
-                    "polarisation": polarisation,
-                }
-
-                data_header_pairs.append((spec[i], meta))
-            return data_header_pairs
         else:
             raise ValueError(f"File {file} not supported.")
 
