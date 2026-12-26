@@ -54,13 +54,57 @@ class SpectrogramFactory(BasicRegistrationFactory):
 
     Parameters
     ----------
-    \\*inputs
-        `str` or `pathlib.Path` to the file.
+    *inputs
+        One or more supported inputs. These can be file paths, directories,
+        glob patterns, URLs, existing `GenericSpectrogram` objects, or pairs
+        of data and metadata. A data array can also be followed by its
+        metadata as the next positional argument. Lists of these inputs are
+        accepted as well.
+    silence_errors : `bool`, optional
+        If `True`, skip files or data-metadata pairs that cannot be read.
+        By default, errors are raised.
+    **kwargs
+        Extra keyword arguments passed to the registered spectrogram class.
 
     Returns
     -------
     `radiospectra.spectrogram.Spectrogram`
-        The spectrogram for the give file
+        A single spectrogram when the input produces one result, or a list
+        when it produces multiple results.
+
+    Examples
+    --------
+    A spectrogram can be built from an array when its coordinates and basic
+    identifying metadata are known. The first data dimension corresponds to
+    time and the second to frequency::
+
+        import astropy.units as u
+        import numpy as np
+        from astropy.time import Time
+        from radiospectra.spectrogram import Spectrogram
+
+        data = np.ones((3, 2))
+        meta = {
+            "times": Time(["2024-01-01T00:00", "2024-01-01T00:01", "2024-01-01T00:02"]),
+            "freqs": [1, 2] * u.MHz,
+            "observatory": "Example Observatory",
+            "instrument": "Example Instrument",
+            "detector": "Example Receiver",
+            "start_time": Time("2024-01-01T00:00"),
+            "end_time": Time("2024-01-01T00:02"),
+            "wavelength": u.Quantity([150, 300], u.m),
+        }
+        spec = Spectrogram(data, meta)
+
+    The data and metadata can also be passed as a pair::
+
+        spec = Spectrogram((data, meta))
+
+    For files, pass a path, URL, directory, or glob pattern. A directory or
+    glob can produce more than one spectrogram::
+
+        spec = Spectrogram("observation.fits")
+        specs = Spectrogram("observations/*.fits")
     """
 
     def _validate_meta(self, meta):
